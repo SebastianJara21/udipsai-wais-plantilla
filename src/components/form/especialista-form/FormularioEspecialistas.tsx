@@ -2,6 +2,8 @@ import ComponentCard from "../../common/ComponentCard";
 import Input from "../input/InputField";
 import Label from "../Label";
 import Select from "../Select";
+import Switch from "../switch/Switch";
+import DatePicker from "../date-picker";
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router";
 import { especialistasService } from "../../../services/especialistas";
@@ -22,9 +24,15 @@ export default function FormularioEspecialistas() {
     especialidadId: "",
     sedeId: "",
     activo: true,
+    esPasante: false,
+    fechaInicioPasantia: "",
+    fechaFinPasantia: "",
+    tutorId: "",
   });
 
   const [loading, setLoading] = useState(false);
+  const [sedes, setSedes] = useState([{ id: "0", nombre: "" }]);
+  const [tutores, setTutores] = useState<{ id: number; names: string }[]>([]);
 
   useEffect(() => {
     if (isEditing) {
@@ -41,6 +49,10 @@ export default function FormularioEspecialistas() {
             especialidadId: data.especialidad?.id || data.especialidadId || 0,
             sedeId: data.sede?.id || data.sedeId || 0,
             activo: data.activo,
+            esPasante: data.esPasante || false,
+            fechaInicioPasantia: data.fechaInicioPasantia || "",
+            fechaFinPasantia: data.fechaFinPasantia || "",
+            tutorId: data.tutor?.id || data.tutorId || "",
           });
         } catch (error) {
           console.error("Error al obtener especialista:", error);
@@ -51,6 +63,7 @@ export default function FormularioEspecialistas() {
       fetchEspecialista();
     }
     getSedes();
+    getTutores();
   }, [id, isEditing]);
 
   const handleChange = (
@@ -63,6 +76,14 @@ export default function FormularioEspecialistas() {
   const handleSelectChange = (name: string, value: string | number) => {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
+  
+  const handleSwitchChange = (name: string, checked: boolean) => {
+    setFormData((prev) => ({ ...prev, [name]: checked }));
+  };
+
+  const handleDateChange = (name: string, dates: Date[]) => {
+    setFormData((prev) => ({ ...prev, [name]: dates[0].toISOString().split('T')[0] }));
+  };
 
   const handleSubmit = async () => {
     try {
@@ -74,6 +95,10 @@ export default function FormularioEspecialistas() {
         especialidadId: Number(formData.especialidadId),
         sedeId: Number(formData.sedeId),
         activo: formData.activo,
+        esPasante: formData.esPasante,
+        fechaInicioPasantia: formData.fechaInicioPasantia || null,
+        fechaFinPasantia: formData.fechaFinPasantia || null,
+        tutorId: formData.esPasante ? Number(formData.tutorId) : null,
       };
       if (isEditing) {
         await especialistasService.actualizar(id, payload);
@@ -96,12 +121,29 @@ export default function FormularioEspecialistas() {
       console.error("Error fetching sedes:", error);
     }
   };
-
-  const [sedes, setSedes] = useState([{ id: "0", nombre: "" }]);
+  
+  const getTutores = async () => {
+    try {
+      const data = await especialistasService.listarActivos();
+      // Filter out current user if editing, or format data
+      const formattedTutores = data.map((t: any) => ({
+        id: t.id,
+        names: t.nombresApellidos
+      }));
+      setTutores(formattedTutores);
+    } catch (error) {
+      console.error("Error fetching tutors:", error);
+    }
+  };
 
   const optionsSede = sedes.map((sede) => ({
-    value: sede.id,
+    value: String(sede.id),
     label: sede.nombre,
+  }));
+  
+  const optionsTutores = tutores.map((tutor) => ({
+    value: String(tutor.id),
+    label: tutor.names,
   }));
 
   const optionsEspecialidad = [
@@ -158,7 +200,7 @@ export default function FormularioEspecialistas() {
                 placeholder="Seleccione una sede"
                 onChange={(value) => handleSelectChange("sedeId", value)}
                 className="dark:bg-dark-900"
-                value={formData.sedeId || ""}
+                value={String(formData.sedeId || "")}
               />
             </div>
             <div>
@@ -170,7 +212,7 @@ export default function FormularioEspecialistas() {
                   handleSelectChange("especialidadId", value)
                 }
                 className="dark:bg-dark-900"
-                value={formData.especialidadId || ""}
+                value={String(formData.especialidadId || "")}
               />
             </div>
           </div>
@@ -179,30 +221,46 @@ export default function FormularioEspecialistas() {
       <br />
       <ComponentCard title="Pasantías">
         <div className="space-y-6">
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-            <div>
-              <Label htmlFor="sedeId">Sede</Label>
-              <Select
-                options={optionsSede}
-                placeholder="Seleccione una sede"
-                onChange={(value) => handleSelectChange("sedeId", value)}
-                className="dark:bg-dark-900"
-                value={formData.sedeId || ""}
-              />
-            </div>
-            <div>
-              <Label htmlFor="especialidad">Especialidad</Label>
-              <Select
-                options={optionsEspecialidad}
-                placeholder="Seleccione una especialidad"
-                onChange={(value) =>
-                  handleSelectChange("especialidadId", value)
-                }
-                className="dark:bg-dark-900"
-                value={formData.especialidadId || ""}
-              />
-            </div>
+          <div>
+            <Switch
+              label="¿Es Pasante?"
+              defaultChecked={formData.esPasante}
+              onChange={(checked) => handleSwitchChange("esPasante", checked)}
+            />
           </div>
+          
+          {formData.esPasante && (
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+              <div>
+                <Label htmlFor="fechaInicioPasantia">Fecha Inicio Pasantía</Label>
+                <DatePicker
+                  id="fechaInicioPasantia"
+                  placeholder="Seleccione fecha de inicio"
+                  onChange={(dates) => handleDateChange("fechaInicioPasantia", dates)}
+                  defaultDate={formData.fechaInicioPasantia}
+                />
+              </div>
+              <div>
+                <Label htmlFor="fechaFinPasantia">Fecha Fin Pasantía</Label>
+                <DatePicker
+                  id="fechaFinPasantia"
+                  placeholder="Seleccione fecha de fin"
+                  onChange={(dates) => handleDateChange("fechaFinPasantia", dates)}
+                  defaultDate={formData.fechaFinPasantia}
+                />
+              </div>
+              <div>
+                <Label htmlFor="tutorId">Tutor Asignado</Label>
+                <Select
+                  options={optionsTutores}
+                  placeholder="Seleccione un tutor"
+                  onChange={(value) => handleSelectChange("tutorId", value)}
+                  className="dark:bg-dark-900"
+                  value={String(formData.tutorId || "")}
+                />
+              </div>
+            </div>
+          )}
         </div>
       </ComponentCard>
       <br />
